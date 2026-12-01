@@ -56,7 +56,8 @@ function roleRule(lead: LeadInput): ScoreReason {
   const max = 30;
   const role = lead.role.trim();
   if (!role) return { rule: "role", points: 0, max, detail: "Role unknown" };
-  if (DECISION_MAKER.test(role)) return { rule: "role", points: 30, max, detail: `"${role}" is a decision maker` };
+  const vice = /\b(vice[ -]?president|s?e?vp)\b/i.test(role);
+  if (!vice && DECISION_MAKER.test(role)) return { rule: "role", points: 30, max, detail: `"${role}" is a decision maker` };
   if (MANAGER.test(role)) return { rule: "role", points: 15, max, detail: `"${role}" is a manager, likely an influencer` };
   return { rule: "role", points: 5, max, detail: `"${role}" is not a buying role` };
 }

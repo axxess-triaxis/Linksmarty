@@ -79,7 +79,14 @@ export function linkedinKey(url: string): string {
     .trim()
     .toLowerCase()
     .match(/^(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/([^/?#]+)/);
-  return m ? `linkedin.com/in/${decodeURIComponent(m[1])}` : "";
+  if (!m) return "";
+  let slug = m[1];
+  try {
+    slug = decodeURIComponent(slug);
+  } catch {
+    // Malformed percent-encoding: keep the raw slug rather than abort the import.
+  }
+  return `linkedin.com/in/${slug}`;
 }
 
 export function isLinkedinProfileUrl(url: string): boolean {
