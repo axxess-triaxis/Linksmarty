@@ -1,6 +1,6 @@
 import { cert, getApp, getApps, initializeApp, applicationDefault, type App } from "firebase-admin/app";
 import { getFirestore, type Firestore, type Transaction } from "firebase-admin/firestore";
-import type { Exclusion, Lead, LeadStatus } from "../types";
+import type { Exclusion, Lead } from "../types";
 import { exclusionKey, findExclusion } from "../exclusions";
 import { companyKey, domainFromEmail, domainKey, emailKey, linkedinKey, nameKey } from "../normalize";
 import { ConflictError, ExcludedLeadError, NotFoundError, type Store } from "./types";
@@ -108,14 +108,14 @@ export class FirestoreStore implements Store {
     }
   }
 
-  async updateLead(id: string, patch: Partial<Omit<Lead, "id">>, expectStatus?: LeadStatus): Promise<Lead> {
+  async updateLead(id: string, patch: Partial<Omit<Lead, "id" | "version">>, expectVersion?: number): Promise<Lead> {
     return this.db.runTransaction(async (tx) => {
       const ref = this.leads.doc(id);
       const doc = await tx.get(ref);
       if (!doc.exists) throw new NotFoundError("Lead");
       const current = fromDoc(doc.data()!);
-      if (expectStatus && current.status !== expectStatus) throw new ConflictError();
-      const next: Lead = { ...current, ...patch, id };
+      if (expectVersion !== undefined && current.version !== expectVersion) throw new ConflictError();
+      const next: Lead = { ...current, ...patch, id, version: current.version + 1 };
       if (GUARDED.has(next.status) && findExclusion(next, await this.exclusionsIn(tx))) {
         throw new ExcludedLeadError();
       }

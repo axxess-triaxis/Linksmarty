@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS leads (
   updated_at TEXT NOT NULL,
   approved_at TEXT,
   sent_at TEXT,
+  version INTEGER NOT NULL DEFAULT 0,
   company_key TEXT NOT NULL,
   name_key TEXT NOT NULL,
   email_key TEXT NOT NULL,
@@ -96,6 +97,7 @@ const COLUMNS: [keyof Lead, string][] = [
   ["updatedAt", "updated_at"],
   ["approvedAt", "approved_at"],
   ["sentAt", "sent_at"],
+  ["version", "version"],
 ];
 
 type Row = Record<string, string | number | null>;
@@ -136,6 +138,11 @@ export class SqliteStore implements Store {
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec(SCHEMA);
+    // Databases created before the version column existed.
+    const cols = this.db.prepare("PRAGMA table_info(leads)").all() as { name: string }[];
+    if (!cols.some((c) => c.name === "version")) {
+      this.db.exec("ALTER TABLE leads ADD COLUMN version INTEGER NOT NULL DEFAULT 0");
+    }
     this.db.exec(TRIGGERS);
   }
 
@@ -164,23 +171,23 @@ export class SqliteStore implements Store {
     }
   }
 
-  async updateLead(id: string, patch: Partial<Omit<Lead, "id">>, expectStatus?: LeadStatus): Promise<Lead> {
+  async updateLead(id: string, patch: Partial<Omit<Lead, "id" | "version">>, expectVersion?: number): Promise<Lead> {
     // Read and write with no await in between: node:sqlite is synchronous, so
     // nothing else can run in this process between the two statements.
     const row0 = this.db.prepare("SELECT * FROM leads WHERE id = ?").get(id) as Row | undefined;
     if (!row0) throw new NotFoundError("Lead");
     const current = fromRow(row0);
-    if (expectStatus && current.status !== expectStatus) throw new ConflictError();
-    const row = toRow({ ...current, ...patch, id });
+    if (expectVersion !== undefined && current.version !== expectVersion) throw new ConflictError();
+    const row = toRow({ ...current, ...patch, id, version: current.version + 1 });
     const cols = Object.keys(row).filter((c) => c !== "id");
-    // The status condition also guards against another process writing in between.
-    const where = "WHERE id = @id AND status = @expected_status";
+    // The version condition also guards against another process writing in between.
+    const where = "WHERE id = @id AND version = @expected_version";
     let changes = 0;
     try {
       changes = Number(
         this.db
           .prepare(`UPDATE leads SET ${cols.map((c) => `${c} = @${c}`).join(", ")} ${where}`)
-          .run({ ...row, expected_status: current.status }).changes,
+          .run({ ...row, expected_version: current.version }).changes,
       );
     } catch (err) {
       rethrow(err);

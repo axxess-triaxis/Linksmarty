@@ -6,7 +6,7 @@ import { exclusionKey, findExclusion } from "./exclusions";
 import { scoreLead } from "./icp";
 import { defaultDrafter, NOTE_MAX, type NoteDrafter } from "./drafter";
 import { companyKey, emailKey, linkedinKey, nameKey } from "./normalize";
-import { ExcludedLeadError, NotFoundError, type Store } from "./store/types";
+import { ConflictError, ExcludedLeadError, NotFoundError, type Store } from "./store/types";
 
 export class TransitionError extends Error {
   constructor(message: string) {
@@ -88,6 +88,7 @@ export class LeadService {
         updatedAt: at,
         approvedAt: null,
         sentAt: null,
+        version: 0,
       });
     }
     await this.store.insertLeads(toInsert);
@@ -110,7 +111,7 @@ export class LeadService {
   private async recheck(lead: Lead): Promise<void> {
     const reason = findExclusion(lead, await this.store.listExclusions());
     if (reason) {
-      await this.store.updateLead(lead.id, { status: "excluded", exclusionReason: reason, updatedAt: this.ts() }, lead.status);
+      await this.store.updateLead(lead.id, { status: "excluded", exclusionReason: reason, updatedAt: this.ts() }, lead.version);
       throw new ExcludedLeadError(`Blocked: ${reason}`);
     }
   }
@@ -123,7 +124,7 @@ export class LeadService {
     if (!lead.note.trim()) throw new TransitionError("Write a note before approving");
     await this.recheck(lead);
     const at = this.ts();
-    return this.store.updateLead(id, { status: "approved", approvedAt: at, updatedAt: at }, lead.status);
+    return this.store.updateLead(id, { status: "approved", approvedAt: at, updatedAt: at }, lead.version);
   }
 
   async reject(id: string): Promise<Lead> {
@@ -131,7 +132,7 @@ export class LeadService {
     if (lead.status !== "pending" && lead.status !== "approved") {
       throw new TransitionError(`Only pending or approved leads can be rejected (this one is ${lead.status})`);
     }
-    return this.store.updateLead(id, { status: "rejected", approvedAt: null, updatedAt: this.ts() }, lead.status);
+    return this.store.updateLead(id, { status: "rejected", approvedAt: null, updatedAt: this.ts() }, lead.version);
   }
 
   async editNote(id: string, note: string): Promise<Lead> {
@@ -148,7 +149,7 @@ export class LeadService {
       status: lead.status === "approved" ? "pending" : lead.status,
       approvedAt: lead.status === "approved" ? null : lead.approvedAt,
       updatedAt: this.ts(),
-    }, lead.status);
+    }, lead.version);
   }
 
   /** The founder sent the note by hand on LinkedIn; record when. */
@@ -159,7 +160,7 @@ export class LeadService {
     }
     await this.recheck(lead);
     const at = this.ts();
-    return this.store.updateLead(id, { status: "sent", sentAt: at, updatedAt: at }, lead.status);
+    return this.store.updateLead(id, { status: "sent", sentAt: at, updatedAt: at }, lead.version);
   }
 
   async listExclusions(): Promise<Exclusion[]> {
@@ -175,16 +176,25 @@ export class LeadService {
     await this.store.addExclusion(exclusion);
 
     let newlyExcluded = 0;
-    for (const lead of await this.store.listLeads()) {
-      if (lead.status === "sent" || lead.status === "excluded") continue;
-      const reason = findExclusion(lead, [exclusion]);
-      if (reason) {
-        await this.store.updateLead(
-          lead.id,
-          { status: "excluded", exclusionReason: reason, approvedAt: null, updatedAt: this.ts() },
-          lead.status,
-        );
-        newlyExcluded++;
+    for (const listed of await this.store.listLeads()) {
+      // A lead can change in another tab while this loop runs: on a conflict,
+      // re-read it and try again rather than skip it or stop the loop.
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const lead = attempt === 0 ? listed : await this.store.getLead(listed.id);
+        if (!lead || lead.status === "sent" || lead.status === "excluded") break;
+        const reason = findExclusion(lead, [exclusion]);
+        if (!reason) break;
+        try {
+          await this.store.updateLead(
+            lead.id,
+            { status: "excluded", exclusionReason: reason, approvedAt: null, updatedAt: this.ts() },
+            lead.version,
+          );
+          newlyExcluded++;
+          break;
+        } catch (err) {
+          if (!(err instanceof ConflictError) || attempt === 4) throw err;
+        }
       }
     }
     return { exclusion, newlyExcluded };

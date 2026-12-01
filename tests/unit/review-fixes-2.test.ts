@@ -95,10 +95,43 @@ describe.each([
     await svc.approve(lead.id);
     await svc.markSent(lead.id);
     // A note edit that read the lead while it was still "approved":
-    await expect(store.updateLead(lead.id, { status: "pending", sentAt: null }, "approved")).rejects.toBeInstanceOf(
+    await expect(store.updateLead(lead.id, { status: "pending", sentAt: null }, lead.version)).rejects.toBeInstanceOf(
       ConflictError,
     );
     expect((await store.getLead(lead.id))!.status).toBe("sent");
+  });
+
+  it("refuses to approve a note that was edited after it was read", async () => {
+    const store = make();
+    const svc = new LeadService(store);
+    await svc.importCsv("company,contact_name,country\nAcme Realty,Ravi Iyer,IN\n");
+    const [read] = await svc.listLeads();
+    await svc.editNote(read.id, "Edited in another tab."); // status stays pending
+    await expect(store.updateLead(read.id, { status: "approved" }, read.version)).rejects.toBeInstanceOf(ConflictError);
+    expect((await store.getLead(read.id))!.status).toBe("pending");
+  });
+
+  it("addExclusion still excludes every match when one lead changes mid-loop", async () => {
+    const store = make();
+    const svc = new LeadService(store);
+    await svc.importCsv("company,contact_name,country\nAcme Realty,Ravi Iyer,IN\nAcme Realty,Sara Ali,IN\n");
+    const leads = await svc.listLeads();
+    // Simulate another tab editing the first lead right after addExclusion lists the leads.
+    const realList = store.listLeads.bind(store);
+    let fired = false;
+    store.listLeads = async () => {
+      const out = await realList();
+      if (!fired && out.length === 2 && (await store.listExclusions()).length === 1) {
+        fired = true;
+        // A note edit in another tab bumps the version, so addExclusion's write conflicts.
+        await svc.editNote(leads[0].id, "Changed elsewhere.");
+      }
+      return out;
+    };
+    const r = await svc.addExclusion("company", "Acme Realty");
+    store.listLeads = realList;
+    expect(r.newlyExcluded).toBe(2);
+    expect((await realList()).map((l) => l.status)).toEqual(["excluded", "excluded"]);
   });
 
   it("concurrent markSent and editNote never lose the sent record", async () => {

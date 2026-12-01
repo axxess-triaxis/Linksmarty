@@ -37,6 +37,8 @@ export interface Lead extends LeadInput {
   updatedAt: string;
   approvedAt: string | null;
   sentAt: string | null;
+  /** Bumped by the store on every update; used to refuse stale writes. */
+  version: number;
 }
 
 export const EXCLUSION_KINDS = ["company", "domain", "person"] as const;

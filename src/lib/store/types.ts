@@ -1,4 +1,4 @@
-import type { Exclusion, Lead, LeadStatus } from "../types";
+import type { Exclusion, Lead } from "../types";
 
 /**
  * Storage behind an interface. Local dev and tests use the SQLite or memory
@@ -13,10 +13,11 @@ export interface Store {
   insertLeads(leads: Lead[]): Promise<void>;
   /**
    * Throws ExcludedLeadError when the patch would approve or send an excluded lead.
-   * With expectStatus, the write is applied only if the stored status still
-   * equals it (atomically), else ConflictError: a stale read never overwrites.
+   * Every update bumps `version`. With expectVersion, the write is applied
+   * only if the stored version still equals it (atomically), else
+   * ConflictError: a write based on a stale read never lands.
    */
-  updateLead(id: string, patch: Partial<Omit<Lead, "id">>, expectStatus?: LeadStatus): Promise<Lead>;
+  updateLead(id: string, patch: Partial<Omit<Lead, "id" | "version">>, expectVersion?: number): Promise<Lead>;
   listExclusions(): Promise<Exclusion[]>;
   addExclusion(exclusion: Exclusion): Promise<void>;
   removeExclusion(id: string): Promise<void>;
