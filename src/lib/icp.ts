@@ -50,14 +50,15 @@ function countryRule(lead: LeadInput): ScoreReason {
 
 const DECISION_MAKER =
   /\b(founder|co-?founder|owner|ceo|chief executive|managing director|md|director|partner|principal|proprietor|president|chairman)\b/i;
-const MANAGER = /\b(head|manager|gm|general manager|vp|vice president|lead|administrator|coo|cto|cfo|cmo)\b/i;
+const VICE = /\b(vice[ -]?president|s?e?vp)\b/gi;
+const MANAGER = /\b(head|manager|gm|general manager|s?e?vp|vice[ -]?president|lead|administrator|coo|cto|cfo|cmo)\b/i;
 
 function roleRule(lead: LeadInput): ScoreReason {
   const max = 30;
   const role = lead.role.trim();
   if (!role) return { rule: "role", points: 0, max, detail: "Role unknown" };
-  const vice = /\b(vice[ -]?president|s?e?vp)\b/i.test(role);
-  if (!vice && DECISION_MAKER.test(role)) return { rule: "role", points: 30, max, detail: `"${role}" is a decision maker` };
+  // "Vice President" contains "President": test decision-maker words without VP phrases.
+  if (DECISION_MAKER.test(role.replace(VICE, " "))) return { rule: "role", points: 30, max, detail: `"${role}" is a decision maker` };
   if (MANAGER.test(role)) return { rule: "role", points: 15, max, detail: `"${role}" is a manager, likely an influencer` };
   return { rule: "role", points: 5, max, detail: `"${role}" is not a buying role` };
 }

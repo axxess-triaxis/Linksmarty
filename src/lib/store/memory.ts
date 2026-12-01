@@ -1,6 +1,6 @@
-import type { Exclusion, Lead } from "../types";
+import type { Exclusion, Lead, LeadStatus } from "../types";
 import { findExclusion } from "../exclusions";
-import { ExcludedLeadError, NotFoundError, type Store } from "./types";
+import { ConflictError, ExcludedLeadError, NotFoundError, type Store } from "./types";
 
 const GUARDED = new Set(["approved", "sent"]);
 
@@ -25,9 +25,10 @@ export class MemoryStore implements Store {
     for (const l of leads) this.leads.set(l.id, structuredClone(l));
   }
 
-  async updateLead(id: string, patch: Partial<Omit<Lead, "id">>): Promise<Lead> {
+  async updateLead(id: string, patch: Partial<Omit<Lead, "id">>, expectStatus?: LeadStatus): Promise<Lead> {
     const current = this.leads.get(id);
     if (!current) throw new NotFoundError("Lead");
+    if (expectStatus && current.status !== expectStatus) throw new ConflictError();
     const next: Lead = { ...current, ...structuredClone(patch), id };
     if (GUARDED.has(next.status) && findExclusion(next, [...this.exclusions.values()])) {
       throw new ExcludedLeadError();

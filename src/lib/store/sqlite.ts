@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import type { Exclusion, Lead, LeadStatus, ScoreReason } from "../types";
 import { exclusionKey } from "../exclusions";
 import { companyKey, domainFromEmail, domainKey, emailKey, linkedinKey, nameKey } from "../normalize";
-import { ExcludedLeadError, NotFoundError, type Store } from "./types";
+import { ConflictError, ExcludedLeadError, NotFoundError, type Store } from "./types";
 
 /**
  * Local SQLite store using Node's built-in node:sqlite (Node 22.13+).
@@ -164,17 +164,29 @@ export class SqliteStore implements Store {
     }
   }
 
-  async updateLead(id: string, patch: Partial<Omit<Lead, "id">>): Promise<Lead> {
-    const current = await this.getLead(id);
-    if (!current) throw new NotFoundError("Lead");
+  async updateLead(id: string, patch: Partial<Omit<Lead, "id">>, expectStatus?: LeadStatus): Promise<Lead> {
+    // Read and write with no await in between: node:sqlite is synchronous, so
+    // nothing else can run in this process between the two statements.
+    const row0 = this.db.prepare("SELECT * FROM leads WHERE id = ?").get(id) as Row | undefined;
+    if (!row0) throw new NotFoundError("Lead");
+    const current = fromRow(row0);
+    if (expectStatus && current.status !== expectStatus) throw new ConflictError();
     const row = toRow({ ...current, ...patch, id });
     const cols = Object.keys(row).filter((c) => c !== "id");
+    // The status condition also guards against another process writing in between.
+    const where = "WHERE id = @id AND status = @expected_status";
+    let changes = 0;
     try {
-      this.db.prepare(`UPDATE leads SET ${cols.map((c) => `${c} = @${c}`).join(", ")} WHERE id = @id`).run(row);
+      changes = Number(
+        this.db
+          .prepare(`UPDATE leads SET ${cols.map((c) => `${c} = @${c}`).join(", ")} ${where}`)
+          .run({ ...row, expected_status: current.status }).changes,
+      );
     } catch (err) {
       rethrow(err);
     }
-    return (await this.getLead(id))!;
+    if (changes !== 1) throw new ConflictError();
+    return fromRow(this.db.prepare("SELECT * FROM leads WHERE id = ?").get(id) as Row);
   }
 
   async listExclusions(): Promise<Exclusion[]> {

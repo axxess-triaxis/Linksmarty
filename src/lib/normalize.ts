@@ -25,10 +25,12 @@ const COMPANY_SUFFIXES = [
 function collapse(s: string): string {
   return s
     .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[̀-ͯ]/g, "") // drop Latin accents only
+    .normalize("NFC")
     .toLowerCase()
     .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, " ")
+    // Keep letters, marks and digits in every script (Arabic, Devanagari, ...).
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim()
     .replace(/\s+/g, " ");
 }

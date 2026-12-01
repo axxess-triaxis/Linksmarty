@@ -110,7 +110,7 @@ export class LeadService {
   private async recheck(lead: Lead): Promise<void> {
     const reason = findExclusion(lead, await this.store.listExclusions());
     if (reason) {
-      await this.store.updateLead(lead.id, { status: "excluded", exclusionReason: reason, updatedAt: this.ts() });
+      await this.store.updateLead(lead.id, { status: "excluded", exclusionReason: reason, updatedAt: this.ts() }, lead.status);
       throw new ExcludedLeadError(`Blocked: ${reason}`);
     }
   }
@@ -123,7 +123,7 @@ export class LeadService {
     if (!lead.note.trim()) throw new TransitionError("Write a note before approving");
     await this.recheck(lead);
     const at = this.ts();
-    return this.store.updateLead(id, { status: "approved", approvedAt: at, updatedAt: at });
+    return this.store.updateLead(id, { status: "approved", approvedAt: at, updatedAt: at }, lead.status);
   }
 
   async reject(id: string): Promise<Lead> {
@@ -131,7 +131,7 @@ export class LeadService {
     if (lead.status !== "pending" && lead.status !== "approved") {
       throw new TransitionError(`Only pending or approved leads can be rejected (this one is ${lead.status})`);
     }
-    return this.store.updateLead(id, { status: "rejected", approvedAt: null, updatedAt: this.ts() });
+    return this.store.updateLead(id, { status: "rejected", approvedAt: null, updatedAt: this.ts() }, lead.status);
   }
 
   async editNote(id: string, note: string): Promise<Lead> {
@@ -148,7 +148,7 @@ export class LeadService {
       status: lead.status === "approved" ? "pending" : lead.status,
       approvedAt: lead.status === "approved" ? null : lead.approvedAt,
       updatedAt: this.ts(),
-    });
+    }, lead.status);
   }
 
   /** The founder sent the note by hand on LinkedIn; record when. */
@@ -159,7 +159,7 @@ export class LeadService {
     }
     await this.recheck(lead);
     const at = this.ts();
-    return this.store.updateLead(id, { status: "sent", sentAt: at, updatedAt: at });
+    return this.store.updateLead(id, { status: "sent", sentAt: at, updatedAt: at }, lead.status);
   }
 
   async listExclusions(): Promise<Exclusion[]> {
@@ -179,7 +179,11 @@ export class LeadService {
       if (lead.status === "sent" || lead.status === "excluded") continue;
       const reason = findExclusion(lead, [exclusion]);
       if (reason) {
-        await this.store.updateLead(lead.id, { status: "excluded", exclusionReason: reason, approvedAt: null, updatedAt: this.ts() });
+        await this.store.updateLead(
+          lead.id,
+          { status: "excluded", exclusionReason: reason, approvedAt: null, updatedAt: this.ts() },
+          lead.status,
+        );
         newlyExcluded++;
       }
     }

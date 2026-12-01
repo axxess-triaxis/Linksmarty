@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+// A browser timezone unlike the server's (UTC in CI) exposes SSR/client date mismatches.
+test.use({ timezoneId: "Pacific/Honolulu" });
+
 const CSV = `company,contact_name,email,phone,country,consent_basis,source,role,linkedin_url,company_size
 Acme Realty,Ravi Iyer,ravi@acmerealty.in,,IN,b2b_legitimate_interest,Company site,Founder,https://www.linkedin.com/in/ravi-iyer,40
 Palm Clinic,Sara Ali,sara@palmclinic.ae,,AE,opt_in,Website form,Practice Manager,,
@@ -8,6 +11,12 @@ Broken Row,,not-an-email,,US,,,,,
 `;
 
 test("exclude, import, approve, copy and mark sent by hand", async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") consoleErrors.push(m.text());
+  });
+  // React 19 reports recoverable hydration errors through window.reportError.
+  page.on("pageerror", (e) => consoleErrors.push(e.message));
   // 1. Exclusion list: a company from the founder's network.
   await page.goto("/exclusions");
   await page.getByLabel("Kind").selectOption("company");
@@ -18,6 +27,7 @@ test("exclude, import, approve, copy and mark sent by hand", async ({ page }) =>
 
   // 2. Import: 2 imported, 1 excluded, 1 with per-row errors.
   await page.goto("/import");
+  await expect(page.getByTestId("import-form")).toHaveAttribute("data-hydrated", "true");
   await page.getByLabel("CSV text").fill(CSV);
   await page.getByRole("button", { name: "Import" }).click();
   const result = page.getByTestId("import-result");
@@ -29,6 +39,8 @@ test("exclude, import, approve, copy and mark sent by hand", async ({ page }) =>
   await expect(errors).toContainText("contact_name is required");
   await expect(errors).toContainText("country must be IN or AE");
   await expect(result).toContainText('Line 4: Company "Friend Co Pvt Ltd" is on the exclusion list');
+  // The pasted CSV stays in place so the bad row can be fixed.
+  await expect(page.getByLabel("CSV text")).toHaveValue(CSV);
 
   // 3. Queue: highest score first, with reasons; the excluded lead never appears.
   await page.goto("/");
@@ -73,15 +85,25 @@ test("exclude, import, approve, copy and mark sent by hand", async ({ page }) =>
   await expect(sent.getByTestId("sent-at")).toContainText("Sent by hand");
   await expect(sent.getByLabel("Connection note")).toHaveAttribute("readonly", "");
   await expect(sent.getByRole("button")).toHaveCount(0);
+
+  // Reload the sent tab fresh: server and browser timezones differ, and the
+  // timestamps must not cause a hydration mismatch.
+  await page.reload();
+  await expect(page.getByRole("article", { name: "Ravi Iyer, Acme Realty" })).toHaveAttribute("data-hydrated", "true");
+  // Production React reports hydration mismatches as minified errors #418/#423/#425.
+  expect(consoleErrors.filter((e) => /hydrat|react\.dev\/errors\/(418|423|425)|error #(418|423|425)/i.test(e))).toEqual([]);
 });
 
 test("an exclusion added after import blocks approval", async ({ page }) => {
   await page.goto("/import");
+  await expect(page.getByTestId("import-form")).toHaveAttribute("data-hydrated", "true");
   await page
     .getByLabel("CSV text")
     .fill("company,contact_name,email,country\nLate Friend Realty,Kabir Rao,kabir@latefriend.in,IN\n");
   await page.getByRole("button", { name: "Import" }).click();
   await expect(page.getByTestId("import-result")).toContainText("Imported 1");
+  // A clean import clears the pasted text.
+  await expect(page.getByLabel("CSV text")).toHaveValue("");
 
   await page.goto("/exclusions");
   await page.getByLabel("Kind").selectOption("domain");

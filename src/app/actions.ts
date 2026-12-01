@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { LeadService, TransitionError, type ImportReport } from "@/lib/service";
 import { getStore } from "@/lib/store";
-import { ExcludedLeadError, NotFoundError } from "@/lib/store/types";
+import { ConflictError, ExcludedLeadError, NotFoundError } from "@/lib/store/types";
 
 /*
  * Server actions. Linksmarty is a local single-founder tool with no login in
@@ -22,7 +22,12 @@ async function run(fn: () => Promise<unknown>): Promise<ActionResult> {
     await fn();
     return { ok: true };
   } catch (err) {
-    if (err instanceof ExcludedLeadError || err instanceof TransitionError || err instanceof NotFoundError) {
+    if (
+      err instanceof ExcludedLeadError ||
+      err instanceof TransitionError ||
+      err instanceof NotFoundError ||
+      err instanceof ConflictError
+    ) {
       return { ok: false, error: err.message };
     }
     throw err;

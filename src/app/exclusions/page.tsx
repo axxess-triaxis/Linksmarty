@@ -53,7 +53,7 @@ export default async function ExclusionsPage() {
             </table>
           </div>
         )}
-        <p className="meta">Removing an entry does not bring back leads it excluded; re-import them if you want them.</p>
+        <p className="meta">Removing an entry does not bring back leads it excluded, and re-importing them skips them as duplicates (see README).</p>
       </section>
     </>
   );

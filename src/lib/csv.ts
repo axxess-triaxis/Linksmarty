@@ -1,4 +1,3 @@
-import Papa from "papaparse";
 import type { LeadInput } from "./types";
 import { isLinkedinProfileUrl } from "./normalize";
 
@@ -109,14 +108,87 @@ export function validateRow(raw: Record<string, string>): { lead: LeadInput | nu
   };
 }
 
+interface CsvRecord {
+  /** 1-based physical line where the record starts. */
+  line: number;
+  fields: string[];
+}
+
+/**
+ * RFC 4180 CSV reader that keeps each record's physical start line, so error
+ * reports point at the right line even after blank lines or quoted values
+ * that span lines. Returns the line of an unclosed quote, if any.
+ */
+export function readCsvRecords(text: string): { records: CsvRecord[]; unclosedQuoteLine: number | null } {
+  const records: CsvRecord[] = [];
+  let fields: string[] = [];
+  let field = "";
+  let inQuotes = false;
+  let quoteLine = 0;
+  let line = 1;
+  let recordLine = 1;
+  let i = 0;
+  const endRecord = () => {
+    fields.push(field);
+    records.push({ line: recordLine, fields });
+    fields = [];
+    field = "";
+  };
+  while (i < text.length) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i += 2;
+          continue;
+        }
+        inQuotes = false;
+      } else {
+        if (ch === "\n") line++;
+        field += ch;
+      }
+      i++;
+      continue;
+    }
+    if (ch === '"' && field.trim() === "") {
+      inQuotes = true;
+      quoteLine = line;
+      field = "";
+    } else if (ch === ",") {
+      fields.push(field);
+      field = "";
+    } else if (ch === "\r" && text[i + 1] === "\n") {
+      // handled by the \n on the next step
+    } else if (ch === "\n" || ch === "\r") {
+      endRecord();
+      line++;
+      recordLine = line;
+    } else {
+      field += ch;
+    }
+    i++;
+  }
+  if (inQuotes) return { records, unclosedQuoteLine: quoteLine };
+  if (field !== "" || fields.length) endRecord();
+  return { records, unclosedQuoteLine: null };
+}
+
+const isBlank = (fields: string[]) => fields.every((f) => f.trim() === "");
+
 export function parseLeadsCsv(text: string): ParseResult {
   const result: ParseResult = { rows: [], rowErrors: [], fileErrors: [] };
-  const parsed = Papa.parse<Record<string, string>>(text.replace(/^﻿/, ""), {
-    header: true,
-    skipEmptyLines: "greedy",
-    transformHeader: normHeader,
-  });
-  const headers = parsed.meta.fields ?? [];
+  const { records, unclosedQuoteLine } = readCsvRecords(text.replace(/^﻿/, ""));
+  if (unclosedQuoteLine !== null) {
+    // A stray quote swallows the rest of the file, so no row can be trusted.
+    result.fileErrors.push(
+      `Line ${unclosedQuoteLine}: a quoted value is never closed. Nothing was imported; fix the quote and import again.`,
+    );
+    return result;
+  }
+  const nonBlank = records.filter((r) => !isBlank(r.fields));
+  const header = nonBlank.shift();
+  const headers = (header?.fields ?? []).map(normHeader);
   const missing = REQUIRED_COLUMNS.filter((c) => !headers.includes(c));
   if (missing.length) {
     result.fileErrors.push(
@@ -124,15 +196,21 @@ export function parseLeadsCsv(text: string): ParseResult {
     );
     return result;
   }
-  for (const err of parsed.errors) {
-    if (err.type === "Quotes") result.fileErrors.push(`Line ${(err.row ?? 0) + 2}: ${err.message}`);
-  }
 
-  parsed.data.forEach((raw, i) => {
-    const line = i + 2;
+  for (const rec of nonBlank) {
+    const raw: Record<string, string> = {};
+    headers.forEach((h, idx) => (raw[h] = rec.fields[idx] ?? ""));
+    if (rec.fields.length !== headers.length) {
+      result.rowErrors.push({
+        line: rec.line,
+        errors: [`has ${rec.fields.length} columns but the header has ${headers.length}; quote values that contain commas`],
+        raw,
+      });
+      continue;
+    }
     const { lead, errors } = validateRow(raw);
-    if (lead) result.rows.push({ line, lead });
-    else result.rowErrors.push({ line, errors, raw });
-  });
+    if (lead) result.rows.push({ line: rec.line, lead });
+    else result.rowErrors.push({ line: rec.line, errors, raw });
+  }
   return result;
 }

@@ -1,18 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { importLeads, type ImportState } from "../actions";
+import { useHydrated } from "../use-hydrated";
 
 const initial: ImportState = { report: null, error: null };
 
 export function ImportForm() {
-  const [state, action, pending] = useActionState(importLeads, initial);
+  // Controlled, so the pasted CSV survives an import that reports errors
+  // (React resets uncontrolled fields after a form action).
+  const [csvText, setCsvText] = useState("");
+  const [state, action, pending] = useActionState(async (prev: ImportState, form: FormData) => {
+    const next = await importLeads(prev, form);
+    const r = next.report;
+    if (r && r.fileErrors.length === 0 && r.rowErrors.length === 0) setCsvText("");
+    return next;
+  }, initial);
   const r = state.report;
+  const hydrated = useHydrated();
 
   return (
     <>
-      <form action={action} className="panel">
+      <form action={action} className="panel" data-testid="import-form" data-hydrated={hydrated ? "true" : "false"}>
         <div className="form-row">
           <label>
             CSV file
@@ -20,7 +30,12 @@ export function ImportForm() {
           </label>
         </div>
         <p className="meta">or paste CSV text</p>
-        <textarea name="csvText" aria-label="CSV text" placeholder="company,contact_name,email,phone,country,consent_basis,source" />
+        <textarea
+          name="csvText"
+          aria-label="CSV text"
+          value={csvText}
+          onChange={(e) => setCsvText(e.target.value)}
+          placeholder="company,contact_name,email,phone,country,consent_basis,source" />
         <div className="actions">
           <button type="submit" className="primary" disabled={pending}>
             {pending ? "Importing…" : "Import"}

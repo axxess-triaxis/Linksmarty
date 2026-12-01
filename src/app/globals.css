@@ -5,6 +5,9 @@
   --muted: #5f6368;
   --line: #dedede;
   --accent: #0a66c2;
+  /* Filled controls: white text needs at least 4.5:1 on this fill. */
+  --accent-fill: #0a66c2;
+  --on-accent: #ffffff;
   --ok: #1e7b34;
   --warn: #9a5b00;
   --bad: #b3261e;
@@ -19,6 +22,7 @@
     --muted: #a0a0a0;
     --line: #333;
     --accent: #6ab0ff;
+    --accent-fill: #1d5fa8;
     --ok: #6fd48a;
     --warn: #f0b45a;
     --bad: #ff8a80;
@@ -108,9 +112,9 @@ h1 {
 }
 
 .tabs a[aria-current="page"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
 }
 
 .lead-head {
@@ -195,9 +199,9 @@ button {
 }
 
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
 }
 
 button:disabled {

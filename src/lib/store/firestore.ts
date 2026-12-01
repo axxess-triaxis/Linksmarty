@@ -1,9 +1,9 @@
 import { cert, getApp, getApps, initializeApp, applicationDefault, type App } from "firebase-admin/app";
 import { getFirestore, type Firestore, type Transaction } from "firebase-admin/firestore";
-import type { Exclusion, Lead } from "../types";
+import type { Exclusion, Lead, LeadStatus } from "../types";
 import { exclusionKey, findExclusion } from "../exclusions";
 import { companyKey, domainFromEmail, domainKey, emailKey, linkedinKey, nameKey } from "../normalize";
-import { ExcludedLeadError, NotFoundError, type Store } from "./types";
+import { ConflictError, ExcludedLeadError, NotFoundError, type Store } from "./types";
 
 /**
  * Firestore store (server only, Admin SDK). Selected with LINKSMARTY_STORE=firestore.
@@ -108,12 +108,14 @@ export class FirestoreStore implements Store {
     }
   }
 
-  async updateLead(id: string, patch: Partial<Omit<Lead, "id">>): Promise<Lead> {
+  async updateLead(id: string, patch: Partial<Omit<Lead, "id">>, expectStatus?: LeadStatus): Promise<Lead> {
     return this.db.runTransaction(async (tx) => {
       const ref = this.leads.doc(id);
       const doc = await tx.get(ref);
       if (!doc.exists) throw new NotFoundError("Lead");
-      const next: Lead = { ...fromDoc(doc.data()!), ...patch, id };
+      const current = fromDoc(doc.data()!);
+      if (expectStatus && current.status !== expectStatus) throw new ConflictError();
+      const next: Lead = { ...current, ...patch, id };
       if (GUARDED.has(next.status) && findExclusion(next, await this.exclusionsIn(tx))) {
         throw new ExcludedLeadError();
       }

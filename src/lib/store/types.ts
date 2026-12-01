@@ -1,4 +1,4 @@
-import type { Exclusion, Lead } from "../types";
+import type { Exclusion, Lead, LeadStatus } from "../types";
 
 /**
  * Storage behind an interface. Local dev and tests use the SQLite or memory
@@ -11,8 +11,12 @@ export interface Store {
   listLeads(): Promise<Lead[]>;
   getLead(id: string): Promise<Lead | null>;
   insertLeads(leads: Lead[]): Promise<void>;
-  /** Throws ExcludedLeadError when the patch would approve or send an excluded lead. */
-  updateLead(id: string, patch: Partial<Omit<Lead, "id">>): Promise<Lead>;
+  /**
+   * Throws ExcludedLeadError when the patch would approve or send an excluded lead.
+   * With expectStatus, the write is applied only if the stored status still
+   * equals it (atomically), else ConflictError: a stale read never overwrites.
+   */
+  updateLead(id: string, patch: Partial<Omit<Lead, "id">>, expectStatus?: LeadStatus): Promise<Lead>;
   listExclusions(): Promise<Exclusion[]>;
   addExclusion(exclusion: Exclusion): Promise<void>;
   removeExclusion(id: string): Promise<void>;
@@ -22,6 +26,13 @@ export class ExcludedLeadError extends Error {
   constructor(message = "This lead matches the exclusion list and cannot be approved or sent") {
     super(message);
     this.name = "ExcludedLeadError";
+  }
+}
+
+export class ConflictError extends Error {
+  constructor(message = "This lead changed in the meantime; reload and try again") {
+    super(message);
+    this.name = "ConflictError";
   }
 }
 

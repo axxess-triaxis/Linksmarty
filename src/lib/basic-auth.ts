@@ -26,7 +26,9 @@ export function checkBasicAuth(
   if (!header?.startsWith("Basic ")) return "challenge";
   let decoded = "";
   try {
-    decoded = atob(header.slice(6).trim());
+    // RFC 7617 with charset="UTF-8": base64 of the UTF-8 bytes.
+    const bytes = Uint8Array.from(atob(header.slice(6).trim()), (c) => c.charCodeAt(0));
+    decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     return "challenge";
   }

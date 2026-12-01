@@ -1,19 +1,24 @@
 "use client";
 
-import { useState, useSyncExternalStore, useTransition } from "react";
+import { useState, useTransition } from "react";
+import { useHydrated } from "./use-hydrated";
 import type { Lead } from "@/lib/types";
 import { NOTE_FREE_ACCOUNT_MAX, NOTE_MAX } from "@/lib/drafter";
 import { approveLead, markSentByHand, rejectLead, saveNote, type ActionResult } from "./actions";
 
-function fmt(ts: string | null) {
-  return ts ? new Date(ts).toLocaleString() : "";
+/**
+ * The server renders a fixed UTC format; after hydration the browser shows
+ * local time. Both renders of the first pass match, so there is no
+ * hydration mismatch when the server and browser timezones differ.
+ */
+function fmt(ts: string | null, local: boolean) {
+  if (!ts) return "";
+  return local ? new Date(ts).toLocaleString() : `${ts.slice(0, 16).replace("T", " ")} UTC`;
 }
-
-const noSubscribe = () => () => {};
 
 export function LeadCard({ lead }: { lead: Lead }) {
   // true only after React has hydrated this card; tests wait on data-hydrated.
-  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const hydrated = useHydrated();
   const [note, setNote] = useState(lead.note);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -125,10 +130,10 @@ export function LeadCard({ lead }: { lead: Lead }) {
         ) : null}
       </div>
       {dirty && editable ? <p className="meta">Save the note before approving or copying.</p> : null}
-      {lead.approvedAt ? <p className="meta">Approved {fmt(lead.approvedAt)}</p> : null}
+      {lead.approvedAt ? <p className="meta">Approved {fmt(lead.approvedAt, hydrated)}</p> : null}
       {lead.sentAt ? (
         <p className="meta" data-testid="sent-at">
-          Sent by hand {fmt(lead.sentAt)}
+          Sent by hand {fmt(lead.sentAt, hydrated)}
         </p>
       ) : null}
       {message ? (
