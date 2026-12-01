@@ -1,0 +1,50 @@
+import type { Exclusion, Lead } from "../types";
+import { findExclusion } from "../exclusions";
+import { ExcludedLeadError, NotFoundError, type Store } from "./types";
+
+const GUARDED = new Set(["approved", "sent"]);
+
+export class MemoryStore implements Store {
+  private leads = new Map<string, Lead>();
+  private exclusions = new Map<string, Exclusion>();
+
+  async listLeads(): Promise<Lead[]> {
+    return [...this.leads.values()].map((l) => structuredClone(l));
+  }
+
+  async getLead(id: string): Promise<Lead | null> {
+    const l = this.leads.get(id);
+    return l ? structuredClone(l) : null;
+  }
+
+  async insertLeads(leads: Lead[]): Promise<void> {
+    const exclusions = [...this.exclusions.values()];
+    for (const l of leads) {
+      if (GUARDED.has(l.status) && findExclusion(l, exclusions)) throw new ExcludedLeadError();
+    }
+    for (const l of leads) this.leads.set(l.id, structuredClone(l));
+  }
+
+  async updateLead(id: string, patch: Partial<Omit<Lead, "id">>): Promise<Lead> {
+    const current = this.leads.get(id);
+    if (!current) throw new NotFoundError("Lead");
+    const next: Lead = { ...current, ...structuredClone(patch), id };
+    if (GUARDED.has(next.status) && findExclusion(next, [...this.exclusions.values()])) {
+      throw new ExcludedLeadError();
+    }
+    this.leads.set(id, next);
+    return structuredClone(next);
+  }
+
+  async listExclusions(): Promise<Exclusion[]> {
+    return [...this.exclusions.values()].map((e) => ({ ...e }));
+  }
+
+  async addExclusion(exclusion: Exclusion): Promise<void> {
+    this.exclusions.set(exclusion.id, { ...exclusion });
+  }
+
+  async removeExclusion(id: string): Promise<void> {
+    this.exclusions.delete(id);
+  }
+}
