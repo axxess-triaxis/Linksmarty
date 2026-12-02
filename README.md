@@ -96,7 +96,8 @@ These are deliberate v1 behaviours, documented rather than decided here:
 
 1. **Removing an exclusion does not bring leads back.** A lead moved to "excluded" stays excluded. Re-importing the same row
    does not restore it either: the import treats it as a duplicate of the stored excluded lead and skips it.
-   Today the only way back is to import the person again under a different email or LinkedIn URL.
+   Changing the email or LinkedIn URL is not enough either, because a lead is also matched on company plus contact name,
+   so today there is no way back from inside the app.
    Options: let re-import replace an excluded lead whose exclusion is gone, or add a "restore" button.
 2. **Firestore imports over 400 new rows are not all-or-nothing.** Firestore transactions are capped at 500 writes, so the
    Firestore store saves an import in transactions of 400. If a later transaction fails, the earlier ones stay saved and the

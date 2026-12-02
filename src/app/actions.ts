@@ -36,8 +36,8 @@ async function run(fn: () => Promise<unknown>): Promise<ActionResult> {
   }
 }
 
-export async function approveLead(id: string) {
-  return run(async () => (await service()).approve(id));
+export async function approveLead(id: string, version: number) {
+  return run(async () => (await service()).approve(id, version));
 }
 
 export async function rejectLead(id: string) {
@@ -63,6 +63,7 @@ export async function importLeads(_prev: ImportState, form: FormData): Promise<I
     if (file.size > MAX_BYTES) return { report: null, error: "The file is over 2 MB; split it into smaller files" };
     text = await file.text();
   }
+  if (text.length > MAX_BYTES) return { report: null, error: "The CSV is over 2 MB; split it into smaller files" };
   if (!text.trim()) return { report: null, error: "Choose a CSV file or paste CSV text" };
   const report = await (await service()).importCsv(text);
   revalidatePath("/", "layout");
@@ -85,6 +86,15 @@ export async function addExclusion(_prev: ExclusionState, form: FormData): Promi
     };
   } catch (err) {
     if (err instanceof TransitionError) return { message: null, error: err.message };
+    if (err instanceof ConflictError) {
+      // The exclusion is saved; a lead kept changing during the sweep. Refresh
+      // so the queue shows the current state; approval re-checks exclusions anyway.
+      revalidatePath("/", "layout");
+      return {
+        message: null,
+        error: "The exclusion was saved, but a matching lead kept changing in another tab. Add the same exclusion again to finish moving matching leads.",
+      };
+    }
     throw err;
   }
 }

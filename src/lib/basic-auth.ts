@@ -23,11 +23,13 @@ export function checkBasicAuth(
   const user = env.LINKSMARTY_BASIC_AUTH_USER ?? "";
   const pass = env.LINKSMARTY_BASIC_AUTH_PASSWORD ?? "";
   if (!user || pass.length < 12) return "misconfigured";
-  if (!header?.startsWith("Basic ")) return "challenge";
+  // The scheme name is case-insensitive (RFC 7235).
+  const m = header?.match(/^basic\s+(\S+)\s*$/i);
+  if (!m) return "challenge";
   let decoded = "";
   try {
     // RFC 7617 with charset="UTF-8": base64 of the UTF-8 bytes.
-    const bytes = Uint8Array.from(atob(header.slice(6).trim()), (c) => c.charCodeAt(0));
+    const bytes = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
     decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     return "challenge";

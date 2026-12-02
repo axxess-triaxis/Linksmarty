@@ -22,6 +22,8 @@ export class MemoryStore implements Store {
     for (const l of leads) {
       if (GUARDED.has(l.status) && findExclusion(l, exclusions)) throw new ExcludedLeadError();
     }
+    // Insert-only, like SQLite's primary key and Firestore's create().
+    for (const l of leads) if (this.leads.has(l.id)) throw new Error(`Lead ${l.id} already exists`);
     for (const l of leads) this.leads.set(l.id, structuredClone(l));
   }
 
@@ -42,6 +44,7 @@ export class MemoryStore implements Store {
   }
 
   async addExclusion(exclusion: Exclusion): Promise<void> {
+    if (this.exclusions.has(exclusion.id)) throw new Error(`Exclusion ${exclusion.id} already exists`);
     this.exclusions.set(exclusion.id, { ...exclusion });
   }
 

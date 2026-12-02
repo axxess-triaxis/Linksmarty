@@ -109,7 +109,7 @@ export function LeadCard({ lead }: { lead: Lead }) {
           </button>
         ) : null}
         {lead.status === "pending" || lead.status === "rejected" ? (
-          <button className="primary" onClick={() => act(() => approveLead(lead.id), "Approved")} disabled={pending || dirty}>
+          <button className="primary" onClick={() => act(() => approveLead(lead.id, lead.version), "Approved")} disabled={pending || dirty}>
             Approve
           </button>
         ) : null}

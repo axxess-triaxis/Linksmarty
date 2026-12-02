@@ -32,6 +32,23 @@ function dedupeKeys(l: Pick<LeadInput, "company" | "contactName" | "email" | "li
 }
 
 /**
+ * Imports and exclusion changes for one store run one at a time, so the
+ * duplicate check and the exclusion check always see a settled list. This is
+ * per process: Linksmarty runs as one local process or one Render instance.
+ */
+const storeLocks = new WeakMap<Store, Promise<unknown>>();
+
+function withStoreLock<T>(store: Store, fn: () => Promise<T>): Promise<T> {
+  const prev = storeLocks.get(store) ?? Promise.resolve();
+  const run = prev.then(fn, fn);
+  storeLocks.set(
+    store,
+    run.catch(() => undefined),
+  );
+  return run;
+}
+
+/**
  * Business rules. The founder reviews every lead; nothing here sends,
  * connects or contacts anyone.
  */
@@ -46,7 +63,11 @@ export class LeadService {
     return this.now().toISOString();
   }
 
-  async importCsv(text: string): Promise<ImportReport> {
+  importCsv(text: string): Promise<ImportReport> {
+    return withStoreLock(this.store, () => this.importCsvLocked(text));
+  }
+
+  private async importCsvLocked(text: string): Promise<ImportReport> {
     const parsed = parseLeadsCsv(text);
     const report: ImportReport = {
       imported: 0,
@@ -116,8 +137,16 @@ export class LeadService {
     }
   }
 
-  async approve(id: string): Promise<Lead> {
+  /**
+   * expectedVersion is the version the founder's card showed. If the lead
+   * (for example its note) changed since, the approval is refused so the
+   * founder never approves text they did not see.
+   */
+  async approve(id: string, expectedVersion?: number): Promise<Lead> {
     const lead = await this.get(id);
+    if (expectedVersion !== undefined && lead.version !== expectedVersion) {
+      throw new ConflictError("This lead changed since you opened it (perhaps in another tab); review it again before approving");
+    }
     if (lead.status !== "pending" && lead.status !== "rejected") {
       throw new TransitionError(`Only pending or rejected leads can be approved (this one is ${lead.status})`);
     }
@@ -168,7 +197,15 @@ export class LeadService {
   }
 
   /** Adds an exclusion and moves every matching lead that is not yet sent to "excluded". */
-  async addExclusion(kind: string, value: string, note = ""): Promise<{ exclusion: Exclusion; newlyExcluded: number }> {
+  addExclusion(kind: string, value: string, note = ""): Promise<{ exclusion: Exclusion; newlyExcluded: number }> {
+    return withStoreLock(this.store, () => this.addExclusionLocked(kind, value, note));
+  }
+
+  private async addExclusionLocked(
+    kind: string,
+    value: string,
+    note: string,
+  ): Promise<{ exclusion: Exclusion; newlyExcluded: number }> {
     if (!(EXCLUSION_KINDS as readonly string[]).includes(kind)) throw new TransitionError(`Unknown exclusion kind "${kind}"`);
     const v = value.trim();
     if (!v || !exclusionKey(kind as ExclusionKind, v)) throw new TransitionError("Enter a company, domain or person to exclude");

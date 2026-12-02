@@ -119,7 +119,11 @@ interface CsvRecord {
  * reports point at the right line even after blank lines or quoted values
  * that span lines. Returns the line of an unclosed quote, if any.
  */
-export function readCsvRecords(text: string): { records: CsvRecord[]; unclosedQuoteLine: number | null } {
+export function readCsvRecords(text: string): {
+  records: CsvRecord[];
+  unclosedQuoteLine: number | null;
+  strayTextLine?: number;
+} {
   const records: CsvRecord[] = [];
   let fields: string[] = [];
   let field = "";
@@ -144,6 +148,10 @@ export function readCsvRecords(text: string): { records: CsvRecord[]; unclosedQu
           continue;
         }
         inQuotes = false;
+        const next = text[i + 1];
+        if (next !== undefined && next !== "," && next !== "\n" && next !== "\r") {
+          return { records, unclosedQuoteLine: null, strayTextLine: line };
+        }
       } else {
         if (ch === "\n") line++;
         field += ch;
@@ -178,11 +186,17 @@ const isBlank = (fields: string[]) => fields.every((f) => f.trim() === "");
 
 export function parseLeadsCsv(text: string): ParseResult {
   const result: ParseResult = { rows: [], rowErrors: [], fileErrors: [] };
-  const { records, unclosedQuoteLine } = readCsvRecords(text.replace(/^﻿/, ""));
+  const { records, unclosedQuoteLine, strayTextLine } = readCsvRecords(text.replace(/^﻿/, ""));
   if (unclosedQuoteLine !== null) {
     // A stray quote swallows the rest of the file, so no row can be trusted.
     result.fileErrors.push(
       `Line ${unclosedQuoteLine}: a quoted value is never closed. Nothing was imported; fix the quote and import again.`,
+    );
+    return result;
+  }
+  if (strayTextLine !== undefined) {
+    result.fileErrors.push(
+      `Line ${strayTextLine}: unexpected text after a closing quote. Nothing was imported; put the whole value inside the quotes.`,
     );
     return result;
   }

@@ -55,7 +55,8 @@ function toDoc(l: Lead) {
 
 function fromDoc(data: FirebaseFirestore.DocumentData): Lead {
   const { keys: _keys, ...lead } = data; // eslint-disable-line @typescript-eslint/no-unused-vars
-  return lead as Lead;
+  // Documents written before the version field existed start at 0.
+  return { ...lead, version: typeof lead.version === "number" ? lead.version : 0 } as Lead;
 }
 
 export class FirestoreStore implements Store {
