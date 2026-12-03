@@ -30,6 +30,13 @@ const ALIASES: Record<string, string> = {
   name: "contact_name",
 };
 
+/** Largest CSV accepted, in UTF-8 bytes (the same unit as an uploaded file's size). */
+export const MAX_CSV_BYTES = 2_000_000;
+
+export function csvTooLarge(text: string): boolean {
+  return new TextEncoder().encode(text).length > MAX_CSV_BYTES;
+}
+
 export const COUNTRIES = ["IN", "AE"] as const;
 export const CONSENT_BASES = ["opt_in", "b2b_legitimate_interest"] as const;
 
@@ -202,7 +209,18 @@ export function parseLeadsCsv(text: string): ParseResult {
   }
   const nonBlank = records.filter((r) => !isBlank(r.fields));
   const header = nonBlank.shift();
-  const headers = (header?.fields ?? []).map(normHeader);
+  const rawHeaders = (header?.fields ?? []).map((h) => h.trim());
+  const headers = rawHeaders.map(normHeader);
+  // Aliases (e.g. name -> contact_name) must not let one column silently replace another.
+  for (let a = 0; a < headers.length; a++) {
+    const b = headers.indexOf(headers[a], a + 1);
+    if (headers[a] && b !== -1) {
+      result.fileErrors.push(
+        `Columns "${rawHeaders[a]}" and "${rawHeaders[b]}" both mean ${headers[a]}. Keep one of them and import again.`,
+      );
+      return result;
+    }
+  }
   const missing = REQUIRED_COLUMNS.filter((c) => !headers.includes(c));
   if (missing.length) {
     result.fileErrors.push(

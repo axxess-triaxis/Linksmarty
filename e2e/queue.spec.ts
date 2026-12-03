@@ -116,3 +116,36 @@ test("an exclusion added after import blocks approval", async ({ page }) => {
   await expect(card).toContainText('Domain "latefriend.in" is on the exclusion list');
   await expect(card.getByRole("button", { name: "Approve" })).toHaveCount(0);
 });
+
+test("a card picks up a note saved in another tab instead of overwriting it", async ({ page, context }) => {
+  await page.goto("/import");
+  await expect(page.getByTestId("import-form")).toHaveAttribute("data-hydrated", "true");
+  await page.getByLabel("CSV text").fill("company,contact_name,country\nTwo Tab Realty,Meera Das,IN\n");
+  await page.getByRole("button", { name: "Import" }).click();
+  await expect(page.getByTestId("import-result")).toContainText("Imported 1");
+
+  // Tab A renders the card first.
+  await page.goto("/");
+  const cardA = page.getByRole("article", { name: "Meera Das, Two Tab Realty" });
+  await expect(cardA).toHaveAttribute("data-hydrated", "true");
+  const original = await cardA.getByLabel("Connection note").inputValue();
+
+  // Tab B saves a new note.
+  const tabB = await context.newPage();
+  await tabB.goto("/");
+  const cardB = tabB.getByRole("article", { name: "Meera Das, Two Tab Realty" });
+  await expect(cardB).toHaveAttribute("data-hydrated", "true");
+  await cardB.getByLabel("Connection note").fill("Hi Meera, newer note from tab B.");
+  await cardB.getByRole("button", { name: "Save note" }).click();
+  await expect(cardB.getByRole("status")).toHaveText("Note saved");
+  await tabB.close();
+
+  // Tab A still shows the old text; approving it is refused, then the card shows tab B's note.
+  await expect(cardA.getByLabel("Connection note")).toHaveValue(original);
+  await cardA.getByRole("button", { name: "Approve" }).click();
+  await expect(cardA.getByRole("status")).toContainText("changed since you opened it");
+  await expect(cardA.getByLabel("Connection note")).toHaveValue("Hi Meera, newer note from tab B.");
+  await expect(cardA.getByRole("button", { name: "Approve" })).toBeEnabled();
+  await cardA.getByRole("button", { name: "Approve" }).click();
+  await expect(cardA).toHaveCount(0);
+});

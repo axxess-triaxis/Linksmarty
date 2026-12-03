@@ -20,6 +20,14 @@ export function LeadCard({ lead }: { lead: Lead }) {
   // true only after React has hydrated this card; tests wait on data-hydrated.
   const hydrated = useHydrated();
   const [note, setNote] = useState(lead.note);
+  // When the saved note changes (e.g. saved in another tab), show it unless
+  // the founder has unsaved edits here. Adjusting state during render is the
+  // React-recommended way to follow a prop.
+  const [savedNote, setSavedNote] = useState(lead.note);
+  if (lead.note !== savedNote) {
+    setSavedNote(lead.note);
+    if (note.trim() === savedNote) setNote(lead.note);
+  }
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const dirty = note.trim() !== lead.note;
@@ -104,7 +112,7 @@ export function LeadCard({ lead }: { lead: Lead }) {
 
       <div className="actions">
         {editable && dirty ? (
-          <button onClick={() => act(() => saveNote(lead.id, note), "Note saved")} disabled={pending}>
+          <button onClick={() => act(() => saveNote(lead.id, note, lead.version), "Note saved")} disabled={pending}>
             Save note
           </button>
         ) : null}

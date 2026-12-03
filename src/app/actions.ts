@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { csvTooLarge, MAX_CSV_BYTES } from "@/lib/csv";
 import { LeadService, TransitionError, type ImportReport } from "@/lib/service";
 import { getStore } from "@/lib/store";
 import { ConflictError, ExcludedLeadError, NotFoundError } from "@/lib/store/types";
@@ -44,8 +45,8 @@ export async function rejectLead(id: string) {
   return run(async () => (await service()).reject(id));
 }
 
-export async function saveNote(id: string, note: string) {
-  return run(async () => (await service()).editNote(id, note));
+export async function saveNote(id: string, note: string, version: number) {
+  return run(async () => (await service()).editNote(id, note, version));
 }
 
 export async function markSentByHand(id: string) {
@@ -54,16 +55,15 @@ export async function markSentByHand(id: string) {
 
 export type ImportState = { report: ImportReport | null; error: string | null };
 
-const MAX_BYTES = 2_000_000;
 
 export async function importLeads(_prev: ImportState, form: FormData): Promise<ImportState> {
   let text = String(form.get("csvText") ?? "");
   const file = form.get("csvFile");
   if (file instanceof File && file.size > 0) {
-    if (file.size > MAX_BYTES) return { report: null, error: "The file is over 2 MB; split it into smaller files" };
+    if (file.size > MAX_CSV_BYTES) return { report: null, error: "The file is over 2 MB; split it into smaller files" };
     text = await file.text();
   }
-  if (text.length > MAX_BYTES) return { report: null, error: "The CSV is over 2 MB; split it into smaller files" };
+  if (csvTooLarge(text)) return { report: null, error: "The CSV is over 2 MB; split it into smaller files" };
   if (!text.trim()) return { report: null, error: "Choose a CSV file or paste CSV text" };
   const report = await (await service()).importCsv(text);
   revalidatePath("/", "layout");

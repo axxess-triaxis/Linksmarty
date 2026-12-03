@@ -164,8 +164,12 @@ export class LeadService {
     return this.store.updateLead(id, { status: "rejected", approvedAt: null, updatedAt: this.ts() }, lead.version);
   }
 
-  async editNote(id: string, note: string): Promise<Lead> {
+  /** expectedVersion is the version the card showed; a stale save is refused, never overwriting a newer note. */
+  async editNote(id: string, note: string, expectedVersion?: number): Promise<Lead> {
     const lead = await this.get(id);
+    if (expectedVersion !== undefined && lead.version !== expectedVersion) {
+      throw new ConflictError("The note was changed in another tab; the card now shows the saved note");
+    }
     if (lead.status === "sent" || lead.status === "excluded") {
       throw new TransitionError(`A ${lead.status} lead's note can no longer be edited`);
     }
