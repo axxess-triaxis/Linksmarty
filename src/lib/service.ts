@@ -168,7 +168,9 @@ export class LeadService {
   async editNote(id: string, note: string, expectedVersion?: number): Promise<Lead> {
     const lead = await this.get(id);
     if (expectedVersion !== undefined && lead.version !== expectedVersion) {
-      throw new ConflictError("The note was changed in another tab; the card now shows the saved note");
+      throw new ConflictError(
+        "Another tab saved a different note. Your edit is still here; reload to see the saved note, or save again to replace it",
+      );
     }
     if (lead.status === "sent" || lead.status === "excluded") {
       throw new TransitionError(`A ${lead.status} lead's note can no longer be edited`);

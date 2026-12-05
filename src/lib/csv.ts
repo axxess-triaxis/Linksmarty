@@ -212,14 +212,18 @@ export function parseLeadsCsv(text: string): ParseResult {
   const rawHeaders = (header?.fields ?? []).map((h) => h.trim());
   const headers = rawHeaders.map(normHeader);
   // Aliases (e.g. name -> contact_name) must not let one column silently replace another.
-  for (let a = 0; a < headers.length; a++) {
-    const b = headers.indexOf(headers[a], a + 1);
-    if (headers[a] && b !== -1) {
+  // One pass with a map of first positions, so a very wide header row stays linear.
+  const firstIndex = new Map<string, number>();
+  for (let b = 0; b < headers.length; b++) {
+    if (!headers[b]) continue;
+    const a = firstIndex.get(headers[b]);
+    if (a !== undefined) {
       result.fileErrors.push(
-        `Columns "${rawHeaders[a]}" and "${rawHeaders[b]}" both mean ${headers[a]}. Keep one of them and import again.`,
+        `Columns "${rawHeaders[a]}" and "${rawHeaders[b]}" both mean ${headers[b]}. Keep one of them and import again.`,
       );
       return result;
     }
+    firstIndex.set(headers[b], b);
   }
   const missing = REQUIRED_COLUMNS.filter((c) => !headers.includes(c));
   if (missing.length) {

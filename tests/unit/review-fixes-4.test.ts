@@ -22,6 +22,13 @@ describe("duplicate normalized headers", () => {
       'Columns "contact_name" and "name" both mean contact_name. Keep one of them and import again.',
     ]);
   });
+
+  it("allows many distinct extra columns and blank headers", () => {
+    const extras = Array.from({ length: 5000 }, (_, i) => `extra_${i}`);
+    const head = ["company", "contact_name", "country", "", "", ...extras].join(",");
+    const r = parseLeadsCsv(`${head}\nAcme,Asha Rao,IN\n`);
+    expect(r.fileErrors.filter((e) => e.includes("both mean"))).toEqual([]);
+  });
 });
 
 describe.each([
