@@ -1,0 +1,33 @@
+{
+  "name": "linksmarty",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "typecheck": "next typegen && tsc --noEmit",
+    "e2e": "playwright test",
+    "test:firestore": "firebase emulators:exec --only firestore --project demo-linksmarty \"vitest run tests/unit/service.test.ts\""
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "firebase-tools": "15.37.0",
+    "typescript": "^5",
+    "vitest": "^3.2.7"
+  },
+  "packageManager": "pnpm@10.34.5"
+}

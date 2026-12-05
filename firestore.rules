@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// Linksmarty reads and writes Firestore only from its server, with the Admin
+// SDK, which bypasses these rules. No browser or client SDK may touch the data.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

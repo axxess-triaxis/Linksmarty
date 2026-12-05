@@ -1,0 +1,32 @@
+# Render Blueprint for Linksmarty. Not applied anywhere yet: creating the
+# Render service (and the Firebase project it uses) waits on the founder's yes.
+# Values marked sync: false are set by hand in the Render dashboard; none are
+# committed here.
+services:
+  - type: web
+    name: linksmarty
+    runtime: node
+    plan: free
+    buildCommand: pnpm install --frozen-lockfile && pnpm build
+    startCommand: pnpm start
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: LINKSMARTY_STORE
+        value: firestore
+      # The app has no user accounts in v1: Basic auth guards every page.
+      - key: LINKSMARTY_REQUIRE_AUTH
+        value: "true"
+      - key: LINKSMARTY_BASIC_AUTH_USER
+        sync: false
+      - key: LINKSMARTY_BASIC_AUTH_PASSWORD
+        sync: false
+      # Firebase service account for the Admin SDK (server only).
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_CLIENT_EMAIL
+        sync: false
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false
