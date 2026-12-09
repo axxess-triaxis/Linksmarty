@@ -23,6 +23,28 @@ describe("findPublicSecrets", () => {
     expect(problems.join()).not.toContain("xxxx");
   });
 
+  it("flags tokens pasted with a prefix such as Bearer or token=", () => {
+    expect(
+      findPublicSecrets({
+        NEXT_PUBLIC_A: `Bearer ${fake("ghp_")}`,
+        NEXT_PUBLIC_B: `token=${fake("sbp_")}`,
+      }),
+    ).toEqual(["NEXT_PUBLIC_A looks like a GitHub token", "NEXT_PUBLIC_B looks like a Supabase personal access token"]);
+  });
+
+  it("decodes a JWT payload, so a service_role key is caught whatever its field order", () => {
+    const b64url = (s: string) => Buffer.from(s).toString("base64url");
+    const jwt = (payload: object) =>
+      [b64url('{"alg":"HS256","typ":"JWT"}'), b64url(JSON.stringify(payload)), "x".repeat(43)].join(".");
+    expect(
+      findPublicSecrets({
+        NEXT_PUBLIC_A: jwt({ role: "service_role", iss: "supabase" }),
+        NEXT_PUBLIC_ANON: jwt({ role: "anon", iss: "supabase" }),
+        NEXT_PUBLIC_BAD: `${b64url('{"alg":"HS256"}')}.!!!.sig`,
+      }),
+    ).toEqual(["NEXT_PUBLIC_A looks like a Supabase service_role JWT"]);
+  });
+
   it("ignores server-only vars, even when they hold the real key", () => {
     expect(
       findPublicSecrets({
