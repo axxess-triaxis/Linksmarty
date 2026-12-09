@@ -3,8 +3,10 @@ import { inferSegment } from "./icp";
 
 /**
  * Drafts a LinkedIn connection note. v1 uses fixed templates; an LLM drafter
- * can implement the same interface later. Notes are only ever drafts: the
- * founder edits, copies and sends each one by hand.
+ * can implement the same interface later. It should start from the AXXESS Suite
+ * kit's model defaults (Groq free tier first): add "models.ts" to FILES in
+ * scripts/sync-suite-kit.mjs and import from src/lib/suite-kit/models.ts.
+ * Notes are only ever drafts: the founder edits, copies and sends each one by hand.
  */
 export interface NoteDrafter {
   draft(lead: LeadInput): string;
