@@ -44,12 +44,16 @@ pnpm lint
 pnpm typecheck
 pnpm test          # Vitest unit tests (CSV, exclusions, scoring, drafter, auth, service on SQLite and memory)
 pnpm test:firestore # the service and store contract tests on the Firestore emulator (Java 21)
+node scripts/sync-suite-kit.mjs --check   # the vendored suite kit is unedited and at the pinned tag
 pnpm build
 pnpm exec playwright install chromium   # once
 pnpm e2e           # Playwright: exclusion, import, approve, copy, mark sent; uses the build and an in-memory store
 ```
 
 GitHub Actions runs all of these on every pull request (`.github/workflows/ci.yml`).
+
+`next.config.ts` refuses to build when a `NEXT_PUBLIC_*` variable holds a secret-shaped value (the AXXESS Suite kit's
+`findPublicSecrets`), since those values are inlined into the browser bundle.
 
 ## Storage
 
@@ -114,6 +118,7 @@ src/lib/icp.ts          ICP score and reasons
 src/lib/drafter.ts      connection-note templates
 src/lib/service.ts      business rules (import, approve, reject, edit, mark sent, exclusions)
 src/lib/store/          storage interface and implementations
+src/lib/suite-kit/      vendored from the AXXESS Suite kit (scripts/sync-suite-kit.mjs); do not edit
 src/app/                Next.js pages and server actions
 tests/unit/             Vitest
 e2e/                    Playwright

@@ -13,14 +13,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The suite's shared Next.js CI (plan step 14): typecheck, lint, Vitest, build, then Playwright on
-  # Chromium; the report uploads when it fails. The emulator job runs the shared Store contract
+  # The suite's shared Next.js CI (plan step 14): typecheck, lint, Vitest, the vendored suite-kit
+  # check (step 19), build, then Playwright on Chromium; the report uploads when it fails. The emulator job runs the shared Store contract
   # tests against the Firestore emulator ("demo-" project IDs need no Firebase account).
   check:
     uses: axxess-triaxis/axxess-workflows/.github/workflows/next-ci.yml@v1.0.0
     with:
       node-version: "24"
       emulator-command: pnpm test:firestore
+      extra-command: node scripts/sync-suite-kit.mjs --check
 
   # RepoWatch on this repo, report-only (plan step 14). The summary is in the job summary and the
   # full report in the run artifact; a fail-on gate comes later. No token: this repo is public, so
